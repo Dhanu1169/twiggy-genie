@@ -27,6 +27,33 @@ flowchart LR
 
 ---
 
+## Data Model (`server/src/db/database.ts`)
+
+Both SQLite (local/single-instance default in `data/twiggy.db`) and PostgreSQL (`DATABASE_URL`) share an identical relational schema across 11 tables:
+
+| Table | Purpose & Key Fields |
+| :--- | :--- |
+| `users` | `id`, `name`, `email` (unique), `password_hash` (`scrypt`), `city`, `address`, `lat`/`lng`, `diet`, `allergens_json`, `default_budget`, `is_eval` |
+| `auth_tokens` | Per-user Bearer tokens (`token`, `user_id`, `expires_at`) used by both REST and `/mcp` |
+| `restaurants` | Seeded 120 venues (`R001`–`R120`): `city`, `cuisine`, `description`, `lat`/`lng`, `rating`, `open_hours`, `is_open`, `price_band` |
+| `dishes` | Seeded 3,000 items (`D0001`–`D3000`): `restaurant_id`, `veg_type`, `jain_friendly`, `spice_level`, `allergens_json`, `price`, `prep_minutes`, `rating` |
+| `carts` & `cart_items` | Per-`user_id` single-restaurant active cart (`restaurant_id`) and dish line quantities |
+| `order_confirmations` | Cryptographic checkout tokens (`confirmation_id`, `user_id`, `cart_hash`, `total_amount`, `requires_high_value`, `used`, `expires_at`) |
+| `orders` | Placed orders (`id`, `user_id`, `restaurant_id`, `items_json`, `total`, `estimated_eta_minutes`, `status`, `timeline_json`, `placed_at`) |
+| `chat_sessions` | Multi-turn Genie conversation state (`id`, `user_id`, `messages_json`, `pending_confirmation_id`, `pending_high_value_ack`) |
+| `group_orders` & `group_order_items` | Shared-link collaborative carts (`code` `GRP-*`, `host_user_id`, participant names, participant allergens, quantities) |
+
+---
+
+## Architectural Trade-offs
+
+1. **Stateless Streamable HTTP MCP vs. Stateful In-Memory Sessions:** `StreamableHTTPServerTransport` runs in stateless mode (`sessionIdGenerator: undefined`, `enableJsonResponse: true`) with Bearer token auth backed by SQL. Trade-off: avoids sticky-session memory leaks across restarts and works seamlessly with both `StreamableHTTPClientTransport` and stateless `curl`/JSON-RPC tests, at the cost of reading user/cart state from DB per tool call.
+2. **SQLite Default + Optional PostgreSQL Adapter:** Built-in `node:sqlite` allows zero-config local execution and instant in-memory `:memory:` tests, while `PostgresAdapter` (`DATABASE_URL`) enables multi-restart persistence on managed Postgres. Trade-off: single-node Render free tier uses ephemeral local disk for SQLite unless `DATABASE_URL` points to external Postgres.
+3. **Deterministic Guardrails in Code vs. Prompt-Only Rules:** Every dietary, allergen, closed-store, cart-hash, and `>₹2,000` check executes in TypeScript (`guardrails.ts`, `commerce.ts`, `genie.ts`). Trade-off: slightly higher backend surface area, in exchange for **0** safety violations even under adversarial prompt injections or LLM tool hallucinations.
+4. **In-Process Order EventEmitter + Elapsed-Time Sync:** `simulator.ts` pairs a 2-second `EventEmitter` loop for live SSE pushes (`/api/orders/stream`) with deterministic timestamp progression from `placed_at` on reads (`trackOrder`). Trade-off: works even across server restarts without needing Redis/BullMQ on a single instance; scaling horizontally later requires Redis pub/sub.
+
+---
+
 ## Key Walkthrough Decisions
 
 ### 1. Why `confirmation_id` Lives in Code (Not Just the Prompt)

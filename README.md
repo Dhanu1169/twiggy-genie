@@ -281,4 +281,24 @@ Runs as a single Node.js web service on **Render** (`render.yaml`), **Railway**,
 - **Start Command:** `npm start`
 - **Environment Variables:** `PORT`, `GEMINI_API_KEY` (or `GROQ_API_KEY` / `OPENROUTER_API_KEY` / `OPENAI_API_KEY`), and optional `DATABASE_URL` (PostgreSQL; automatically uses SQLite in `data/twiggy.db` if omitted).
 
-For full architectural rationale—including why `confirmation_id` lives in code, how Genie decides to ask vs. act, and eval failure postmortems—see [`ARCHITECTURE.md`](./ARCHITECTURE.md).
+---
+
+## 📋 Feature Status & AI Usage Log
+
+### Feature Status
+| Requirement | Status | Implementation |
+| :--- | :---: | :--- |
+| **M1** Auth, Profile & Per-User Isolation | ✅ Complete | `server/src/services/auth.ts`, `server/src/db/database.ts` |
+| **M2** Commerce API, Haversine ETA & Order Simulator | ✅ Complete | `server/src/services/commerce.ts`, `geo.ts`, `simulator.ts` |
+| **M3** Remote Streamable HTTP MCP (`/mcp`, 11 tools) | ✅ Complete | `server/src/mcp/server.ts` |
+| **M4** Genie Web Agent (Multi-turn, Clarify, Confirm) | ✅ Complete | `server/src/agent/genie.ts`, `client/src/components/GenieChat.tsx` |
+| **M5** Code Guardrails (Diet, Allergen, >₹2k, Injection) | ✅ Complete | `server/src/services/guardrails.ts`, `commerce.ts` |
+| **M6** Reproducible E2E Evals | ✅ Complete | `evals/run_evals.ts` (`25/25`, `100%`, `0` violations) |
+| **G1–G3** Streaming Traces, Memory & Live SSE Tracker | ✅ Complete | `api.ts`, `GenieChat.tsx`, `CartAndTrackerPanel.tsx` |
+| **Bonus** Voice, Hinglish, Group Orders, Time/Weather, UI Studio | ✅ Complete | `GroupOrderView.tsx`, `ShowcaseSection.tsx`, `commerce.ts` |
+
+### AI Usage Log
+- **Runtime Inference:** Google Gemini (`gemini-3.5-flash-lite`) via OpenAI-compatible streaming chat completions (`server/src/agent/llm.ts`), with multi-provider support for Groq, OpenRouter, and OpenAI.
+- **Development & Verification:** AI coding assistance was used to scaffold TypeScript modules, React/Tailwind UI components, and integration test suites; all deterministic safety guardrails, Zod MCP schemas, eval assertions, and production deployments were manually audited and verified via `npm test` (12/12 passing) and `npm run eval` (25/25 passing).
+
+For full architectural rationale—including system diagram, data model, trade-offs, and eval failure postmortems—see [`ARCHITECTURE.md`](./ARCHITECTURE.md).

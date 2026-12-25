@@ -1,0 +1,11 @@
+node_modules/
+dist/
+server/dist/
+client/dist/
+.env
+*.db
+*.db-shm
+*.db-wal
+data/
+evals/latest_report.json
+.DS_Store
